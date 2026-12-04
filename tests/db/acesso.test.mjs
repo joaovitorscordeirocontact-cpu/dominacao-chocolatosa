@@ -112,12 +112,12 @@ test("todas as tabelas têm RLS e só as funções de apoio e os pontos de entra
     `select proname, proconfig from pg_proc where pronamespace in ('dominacao'::regnamespace, 'public'::regnamespace)
      and prosecdef order by proname`);
   assert.deepEqual(definer.rows.map((r) => r.proname),
-    ["can_listen", "create_room", "delete_room", "is_member", "join_room", "my_member_id", "my_spies", "room_gone",
-     "run_command", "spy", "spy_status"]);
+    ["can_listen", "create_room", "delete_room", "is_member", "join_room", "manual_spies", "my_member_id", "my_spies",
+     "room_gone", "run_command", "spy", "spy_for", "spy_status"]);
   assert.ok(definer.rows.every((r) => r.proconfig?.some((c) => c.startsWith("search_path="))), "search_path fixo");
   const exposed = await db.pool.query(
     "select proname, prosecdef from pg_proc where pronamespace = 'public'::regnamespace and proname like 'dc\\_%'");
-  assert.equal(exposed.rows.length, 10);
+  assert.equal(exposed.rows.length, 12);
   assert.ok(exposed.rows.every((r) => !r.prosecdef), "a API pública é SECURITY INVOKER");
 });
 
