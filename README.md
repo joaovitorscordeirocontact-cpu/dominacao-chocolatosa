@@ -258,6 +258,26 @@ NEXT_PUBLIC_BASE_PATH=/dominacao-chocolatosa npm run build
 NEXT_PUBLIC_BASE_PATH=/dominacao-chocolatosa npm start
 ```
 
+## Ícone na tela inicial
+
+Os ícones ficam em `public/icons/` (gerados por `scripts/preparar-icones.py`, a
+partir da maleta da abertura) e o manifest em `src/app/manifest.ts`. Não há
+cache offline: o jogo precisa de internet.
+
+**Atualizar um atalho antigo:** o ícone já instalado não muda sozinho; é preciso
+adicionar de novo. Antes de remover o antigo, abra-o e confira **Minhas salas**:
+
+- **iPhone:** se o atalho antigo abre sem as barras do Safari, ele é um app à
+  parte, com dados próprios. Se a sala do moderador estiver só nele, **não o
+  remova** até a partida acabar. Ao adicionar o novo (Compartilhar → Adicionar à
+  Tela de Início), no iOS 26 desligue **Abrir como App da Web** para continuar
+  usando a sessão do Safari.
+- **Android:** o atalho usa os dados do Chrome. Remova só o ícone e adicione de
+  novo (menu ⋮ → Adicionar à tela inicial). Se o sistema oferecer apagar os
+  dados do site, não aceite.
+
+Limpar os dados do navegador faz o moderador perder o acesso às salas.
+
 ## Regras implementadas
 
 ### Bombons
@@ -338,7 +358,7 @@ final. Para usar um servidor existente, defina `DATABASE_URL`.
 | `npm test` | Sincronização, reconexão do canal, sala apagada, textos, convites, mascote e perfil |
 | `npm run test:db` | Regras, permissões, concorrência, idempotência, conservação e exclusão de salas |
 | `npm run validar:supabase` | Valida o projeto hospedado (cria dados reais) |
-| `npm run assets` | Regera `public/assets/` (Python 3 e Pillow) |
+| `npm run assets` | Regera `public/assets/` e `public/icons/` (Python 3 e Pillow) |
 
 Os testes do banco usam `supabase/tests/supabase-shim.sql`, que imita o mínimo
 do Supabase. **Nunca aplique esse arquivo num projeto real.**

@@ -20,6 +20,8 @@ const TYPES = {
   ".png": "image/png",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
+  ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json",
 };
 
 if (!existsSync(root)) {
