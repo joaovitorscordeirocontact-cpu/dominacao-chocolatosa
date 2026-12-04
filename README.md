@@ -38,6 +38,27 @@ e as cartas continuam **físicas**.
 O papel vem do **banco**. Abrir outra rota ou mudar o endereço não muda o que a
 pessoa pode fazer.
 
+## Participantes sem celular
+
+O moderador pode cadastrar quem participa só presencialmente: **Adicionar
+participante** (no lobby ou no painel **Pessoas**), nome e mascote. Só o nome é
+obrigatório. Não cria conta, usuário nem sessão: é uma pessoa da sala sem
+aparelho vinculado, marcada como **Sem aparelho** nas telas da moderação.
+
+- Entra no sorteio, conta nas equipes, pode ser representante e tem a própria
+  contagem de batalhas.
+- Depois do sorteio nada é redistribuído: o moderador escolhe entre as equipes
+  menores.
+- Nome e mascote podem ser corrigidos. A remoção vale até a partida começar; se
+  era capitão, a liderança passa a outra pessoa da equipe (preferindo quem tem
+  celular). Uma equipe não pode ficar vazia.
+- Reenviar o mesmo formulário não duplica. Nomes iguais são pessoas diferentes.
+
+**Capitão sem aparelho:** o moderador registra fábrica, representante, maleta e
+espionagem dessa equipe. O banco só permite isso quando a liderança não tem
+aparelho. A espionagem aparece apenas no aparelho do moderador, oculta até ele
+tocar em mostrar: **mostre só à liderança e não espelhe essa tela no telão.**
+
 ## Sair e apagar salas
 
 - **Sair da sala** não apaga nada. O moderador volta por **Continuar partida**
@@ -346,6 +367,10 @@ tests/                   unidade, banco e backend local
   recuperação (só por SQL). Não use janela anônima para moderar.
 - Um participante que perde a sessão entra como pessoa nova. No lobby, o
   moderador pode remover o registro antigo.
+- Não há como vincular um celular a um cadastro manual. Se essa pessoa entrar
+  pelo convite, vira um segundo registro.
+- Um cadastro feito por engano depois do início da partida não pode ser
+  removido.
 - **Bigode e barba** cobrem parte do sorriso, e o bigode encosta nos óculos. Eles
   vêm da primeira folha de acessórios.
 - Sob chapéus, o cabelo é recortado para não atravessar a peça.

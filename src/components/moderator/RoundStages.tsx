@@ -3,6 +3,7 @@
 /** Etapas de uma rodada, na visão de quem modera. */
 import { useState } from "react";
 import { Avatar } from "@/components/mascot/Avatar";
+import { MemberCard } from "@/components/room/MemberCard";
 import { CaseBoard } from "@/components/stage/CaseBoard";
 import { CaseTable } from "@/components/stage/CaseTable";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
@@ -48,7 +49,13 @@ function Representatives({ snapshot, commands }: Props) {
   const ready = teams.every((team) => team.round?.representativeId);
   return (
     <>
-      <Heading hint="Cada capitão indica alguém no próprio celular e pode trocar até você iniciar.">
+      <Heading
+        hint={
+          teams.some((team) => team.captain?.manual)
+            ? "Capitão com celular indica no próprio aparelho; nas equipes sem aparelho, você registra a indicação."
+            : "Cada capitão indica alguém no próprio celular e pode trocar até você iniciar."
+        }
+      >
         Representantes
       </Heading>
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -68,7 +75,27 @@ function Representatives({ snapshot, commands }: Props) {
                     </span>
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm font-bold text-blush">Aguardando a liderança…</p>
+                  <p className="mt-2 text-sm font-bold text-blush">
+                    {team.captain?.manual ? "Toque em quem a equipe indicou:" : "Aguardando a liderança…"}
+                  </p>
+                )}
+                {team.captain?.manual && (
+                  <ul className="mt-2 grid grid-cols-3 gap-2" aria-label={`Indicação de ${team.label}`}>
+                    {team.members.map((person) => (
+                      <li key={person.id}>
+                        <MemberCard
+                          member={person}
+                          showBattles
+                          selected={person.id === member?.id}
+                          disabled={commands.pending !== null}
+                          note={person.isCaptain ? "Capitão" : ""}
+                          onSelect={() =>
+                            void commands.run("select_representative", { teamId: team.id, memberId: person.id })
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </TeamRow>
             </li>
@@ -249,7 +276,11 @@ function ComboRow({ snapshot, commands, team, teams }: Props & { team: TeamView;
           </p>
           {used.power === "blue" && (
             <p className="text-sm font-bold text-gold">
-              {spy === "used" ? "✓ A liderança já espiou." : "Aguardando a liderança espiar no celular."}
+              {spy === "used"
+                ? "✓ A liderança já espiou."
+                : team.captain?.manual
+                  ? "Liderança sem aparelho: use o painel de espionagem logo abaixo."
+                  : "Aguardando a liderança espiar no celular."}
             </p>
           )}
           <p className="mt-1 text-xs text-cream/75">A liderança confere e recolhe as duas cartas.</p>
@@ -366,15 +397,55 @@ function Preparation(props: Props) {
   );
 }
 
+/** Escolha registrada pela moderação para a liderança sem aparelho. */
+function PickFor({ snapshot, commands, team, teams }: Props & { team: TeamView; teams: TeamView[] }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const still = snapshot.cases[(selected ?? 0) - 1]?.state === "available" ? selected : null;
+  return (
+    <section className="mb-4" aria-label={`Escolha de ${team.label}`}>
+      <p className="mb-2 font-bold text-gold">Liderança sem aparelho: registre a maleta que a equipe escolher.</p>
+      <CaseBoard
+        snapshot={snapshot}
+        teams={teams}
+        selected={still}
+        disabled={commands.pending !== null}
+        onSelect={setSelected}
+      />
+      {still !== null && (
+        <div className="mt-2">
+          <ConfirmButton
+            key={still}
+            className="btn btn-gold w-full text-lg"
+            confirmLabel={`Confirmar a maleta ${still}`}
+            disabled={commands.pending !== null}
+            onConfirm={() => void commands.run("pick_case", { teamId: team.id, number: still })}
+          >
+            Escolher a maleta {still}
+          </ConfirmButton>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Picking({ snapshot, commands }: Props) {
   const teams = inPlayOrder(teamViews(snapshot));
   const turn = teamOnTurn(snapshot);
   const picked = teams.filter((team) => team.round?.caseNumber).length;
   return (
     <>
-      <Heading hint="Cada capitão escolhe no próprio celular, na ordem de jogada. As maletas continuam fechadas.">
+      <Heading
+        hint={
+          turn?.captain?.manual
+            ? "Na ordem de jogada. As maletas continuam fechadas."
+            : "Cada capitão escolhe no próprio celular, na ordem de jogada. As maletas continuam fechadas."
+        }
+      >
         {turn ? `Vez de ${turn.label}` : "Todas as fábricas escolheram"}
       </Heading>
+      {turn?.captain?.manual && (
+        <PickFor key={turn.id} snapshot={snapshot} commands={commands} team={turn} teams={teams} />
+      )}
       <CaseTable snapshot={snapshot} />
       <div className="mt-4 grid gap-2">
         <ConfirmButton

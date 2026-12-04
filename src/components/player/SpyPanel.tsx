@@ -10,21 +10,26 @@ import { caseDescription, type TeamView } from "@/lib/room/model";
 import type { Snapshot, SpyRecord } from "@/lib/room/types";
 
 /**
- * Espionagem azul da liderança. O conteúdo só chega por pedido da própria
- * pessoa autorizada (nunca no estado compartilhado) e fica oculto até ela tocar
- * em "mostrar", para ninguém ler por cima do ombro.
+ * Espionagem azul da liderança. O conteúdo só chega por pedido de quem está
+ * autorizado (nunca no estado compartilhado) e fica oculto até alguém tocar em
+ * "mostrar", para ninguém ler por cima do ombro.
+ *
+ * Com `forTeam`, é o moderador consultando em nome de uma liderança sem aparelho.
  */
 export function SpyPanel({
   snapshot,
   teams,
   refresh,
+  forTeam,
 }: {
   snapshot: Snapshot;
   teams: TeamView[];
   refresh: () => Promise<void>;
+  forTeam?: TeamView;
 }) {
   const roomId = snapshot.room.id;
-  const grant = snapshot.spy.find((item) => item.teamId === snapshot.me.teamId)?.status;
+  const teamId = forTeam?.id;
+  const grant = snapshot.spy.find((item) => item.teamId === (teamId ?? snapshot.me.teamId))?.status;
   const authorized = grant === "active" && snapshot.room.stage === "preparation";
   const [records, setRecords] = useState<SpyRecord[]>([]);
   const [revealed, setRevealed] = useState<number | null>(null);
@@ -35,20 +40,22 @@ export function SpyPanel({
   // Recupera consultas já feitas (inclusive após recarregar a página).
   useEffect(() => {
     let alive = true;
-    api
-      .mySpies(roomId)
+    const list = teamId
+      ? api.manualSpies(roomId).then((all) => all.filter((item) => item.teamId === teamId))
+      : api.mySpies(roomId);
+    list
       .then((list) => alive && setRecords(list))
       .catch((error) => alive && setProblem(toGameError(error).message));
     return () => {
       alive = false;
     };
-  }, [roomId, snapshot.room.round, grant]);
+  }, [roomId, teamId, snapshot.room.round, grant]);
 
   async function peek(number: number) {
     setSending(true);
     setProblem("");
     try {
-      const result = await api.spy(roomId, number);
+      const result = teamId ? await api.spyFor(roomId, teamId, number) : await api.spy(roomId, number);
       setRecords((list) => [
         ...list.filter((item) => !(item.round === snapshot.room.round && item.number === number)),
         { ...result, round: snapshot.room.round },
@@ -70,11 +77,17 @@ export function SpyPanel({
     return problem ? <p role="alert" className="mt-3 text-sm font-bold text-blush">{problem}</p> : null;
   }
 
+  const heading = `espionagem-${teamId ?? "minha"}`;
   return (
-    <section className="mt-4 rounded-3xl border-2 border-[#5aa9ff] bg-[#0d2547]/80 p-4" aria-labelledby="espionagem">
-      <h2 id="espionagem" className="text-lg font-black">
-        Espionagem industrial · só você vê
+    <section className="mt-4 rounded-3xl border-2 border-[#5aa9ff] bg-[#0d2547]/80 p-4" aria-labelledby={heading}>
+      <h2 id={heading} className="text-lg font-black">
+        {forTeam ? `Espionagem em segredo · ${forTeam.label}` : "Espionagem industrial · só você vê"}
       </h2>
+      {forTeam && (
+        <p className="mt-1 text-sm font-bold text-gold">
+          Mostre somente à liderança dessa fábrica. Não espelhe esta tela no telão.
+        </p>
+      )}
 
       {useful.length > 0 && (
         <ul className="mt-3 grid gap-3">

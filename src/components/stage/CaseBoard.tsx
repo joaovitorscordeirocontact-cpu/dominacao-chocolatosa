@@ -46,7 +46,7 @@ export function CaseBoard({
                 owner
                   ? "border-white/80 text-espresso"
                   : isSelected
-                    ? "border-white bg-pink text-white ring-4 ring-gold"
+                    ? "border-white bg-[#c8105f] text-white ring-4 ring-gold"
                     : "border-[#ffe9a8] bg-linear-to-b from-[#ffe9a0] via-[#e9b84a] to-[#b98122] text-[#3a1d06]"
               }`}
               style={owner ? { background: teamColor(owner.slot) } : undefined}

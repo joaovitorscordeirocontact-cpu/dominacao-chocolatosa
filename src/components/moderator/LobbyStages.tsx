@@ -13,7 +13,7 @@ import type { Commands } from "@/lib/room/useCommand";
 
 type Props = { snapshot: Snapshot; commands: Commands };
 
-export function LobbyStage({ snapshot, commands }: Props) {
+export function LobbyStage({ snapshot, commands, onAdd }: Props & { onAdd: () => void }) {
   const players = snapshot.members.filter((member) => member.kind === "player");
   const [teamCount, setTeamCount] = useState(4);
   const [picked, setPicked] = useState<string[]>([]);
@@ -47,12 +47,15 @@ export function LobbyStage({ snapshot, commands }: Props) {
         </div>
       </div>
 
+      <button type="button" className="btn btn-gold mt-3 w-full" onClick={onAdd}>
+        Adicionar participante
+      </button>
       <p role="status" className="mt-3 text-sm font-bold text-gold">
         Escolha os capitães: {captains.length} de {teamCount}. Os demais serão sorteados entre as equipes.
       </p>
       {players.length === 0 ? (
         <p className="mt-3 rounded-2xl border-2 border-dashed border-cream/30 p-6 text-center font-bold">
-          Compartilhe o convite. As pessoas aparecem aqui assim que entrarem.
+          Compartilhe o convite ou adicione quem está sem celular. As pessoas aparecem aqui.
         </p>
       ) : (
         <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
@@ -64,7 +67,9 @@ export function LobbyStage({ snapshot, commands }: Props) {
                   member={player}
                   selected={order >= 0}
                   disabled={order < 0 && captains.length >= teamCount}
-                  note={order >= 0 ? `Capitão ${order + 1}` : ""}
+                  note={[order >= 0 ? `Capitão ${order + 1}` : "", player.manual ? "Sem aparelho" : ""]
+                    .filter(Boolean)
+                    .join(" · ")}
                   onSelect={() =>
                     setPicked(order >= 0 ? captains.filter((id) => id !== player.id) : [...captains, player.id])
                   }
@@ -73,6 +78,11 @@ export function LobbyStage({ snapshot, commands }: Props) {
             );
           })}
         </ul>
+      )}
+      {captains.some((id) => players.find((p) => p.id === id)?.manual) && (
+        <p className="mt-3 rounded-2xl bg-espresso/70 p-3 text-sm">
+          Há capitão sem aparelho: você registra fábrica, representante, maleta e espionagem dessa equipe.
+        </p>
       )}
       <div className="mt-4">
         <ConfirmButton
@@ -167,7 +177,7 @@ function EconomyForm({ snapshot, commands, allReady }: Props & { allReady: boole
   );
 }
 
-export function FactoriesStage({ snapshot, commands }: Props) {
+export function FactoriesStage({ snapshot, commands, onFactory }: Props & { onFactory: (teamId: string) => void }) {
   const teams = teamViews(snapshot);
   const allReady = teams.every((team) => team.ready);
   return (
@@ -183,6 +193,11 @@ export function FactoriesStage({ snapshot, commands }: Props) {
                 {team.ready ? "✓ Pronta" : "Personalizando…"}
               </p>
               <p className="mt-1 text-xs text-cream/80">{team.members.map((m) => memberName(m)).join(" · ")}</p>
+              {team.captain?.manual && (
+                <button type="button" className="btn btn-gold mt-2 w-full text-sm" onClick={() => onFactory(team.id)}>
+                  Montar a fábrica desta equipe
+                </button>
+              )}
             </FactoryCard>
           </li>
         ))}

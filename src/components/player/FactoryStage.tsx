@@ -17,7 +17,10 @@ export function CaptainFactory({
   team,
   commands,
   refresh,
+  proxy = false,
 }: {
+  /** Moderador montando a fábrica de uma liderança sem aparelho. */
+  proxy?: boolean;
   roomId: string;
   team: TeamView;
   commands: Commands;
@@ -29,6 +32,8 @@ export function CaptainFactory({
     background: team.background,
   });
   const [dirty, setDirty] = useState(false);
+  // Só o moderador informa a equipe; no celular do capitão o banco já sabe.
+  const target = proxy ? team.id : null;
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -41,13 +46,15 @@ export function CaptainFactory({
     if (!dirty) return;
     timer.current = setTimeout(() => {
       saving.current = saving.current
-        .then(() => api.command(roomId, newId(), "set_factory", { ...draft, ready: false }))
+        .then(() =>
+          api.command(roomId, newId(), "set_factory", { ...draft, ready: false, ...(target && { teamId: target }) }),
+        )
         .then(() => refresh())
         // O rascunho é só para os colegas verem: a confirmação reenvia tudo.
         .catch(() => {});
     }, 600);
     return () => clearTimeout(timer.current);
-  }, [draft, dirty, roomId, refresh]);
+  }, [draft, dirty, roomId, refresh, target]);
 
   const confirmed = team.ready && !dirty;
   const named = draft.name.trim().length > 0;
@@ -55,7 +62,9 @@ export function CaptainFactory({
   async function confirm() {
     clearTimeout(timer.current);
     await saving.current;
-    if (await commands.run("set_factory", { ...draft, ready: true })) setDirty(false);
+    if (await commands.run("set_factory", { ...draft, ready: true, ...(target && { teamId: target }) })) {
+      setDirty(false);
+    }
   }
 
   return (
@@ -68,7 +77,9 @@ export function CaptainFactory({
           <p role="status" className="rounded-2xl bg-espresso/95 px-3 py-1 text-sm font-bold">
             {confirmed
               ? "✓ Fábrica confirmada. Dá para mudar até a partida começar."
-              : "Sua equipe está vendo suas escolhas. Confirmem juntos."}
+              : proxy
+                ? "A equipe vê as escolhas nos aparelhos e no telão. Confirmem juntos."
+                : "Sua equipe está vendo suas escolhas. Confirmem juntos."}
           </p>
           <button
             type="button"

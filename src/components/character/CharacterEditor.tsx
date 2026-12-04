@@ -71,11 +71,15 @@ export function CharacterEditor({
   onChange,
   footer,
   disabled = false,
+  nameLabel = "Seu nome",
+  namePlaceholder = "Como vão te chamar?",
 }: {
   profile: Profile;
   onChange: (profile: Profile) => void;
   footer: React.ReactNode;
   disabled?: boolean;
+  nameLabel?: string;
+  namePlaceholder?: string;
 }) {
   const [groupId, setGroupId] = useState(ACCESSORY_GROUPS[0].id);
   const group = ACCESSORY_GROUPS.find((option) => option.id === groupId) ?? ACCESSORY_GROUPS[0];
@@ -107,15 +111,16 @@ export function CharacterEditor({
       <div className="flex min-w-0 flex-col gap-4">
         <div className="panel p-4">
           <label htmlFor="nome" className="mb-2 block font-extrabold">
-            Seu nome
+            {nameLabel}
           </label>
           <input
             id="nome"
             className="field"
             value={profile.name}
             maxLength={NAME_MAX_LENGTH}
-            placeholder="Como vão te chamar?"
-            autoComplete="nickname"
+            placeholder={namePlaceholder}
+            // O navegador só deve sugerir o apelido quando o nome é o próprio.
+            autoComplete={nameLabel === "Seu nome" ? "nickname" : "off"}
             enterKeyHint="done"
             onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
             onChange={(event) => onChange({ ...profile, name: event.target.value })}

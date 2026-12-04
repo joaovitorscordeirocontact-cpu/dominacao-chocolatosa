@@ -30,6 +30,12 @@ export function teamViews(snapshot: Snapshot): TeamView[] {
   });
 }
 
+/** Destinos de quem entra depois do sorteio: as equipes com menos gente. */
+export function smallestTeams<T extends { members: unknown[] }>(teams: T[]): T[] {
+  const smallest = Math.min(...teams.map((team) => team.members.length));
+  return teams.filter((team) => team.members.length === smallest);
+}
+
 /** Na ordem de jogada quando ela já existe; antes disso, pela numeração. */
 export function inPlayOrder(teams: TeamView[]): TeamView[] {
   return [...teams].sort(
@@ -145,6 +151,10 @@ export function eventText(entry: HistoryEntry, snapshot: Snapshot): string {
   switch (entry.type) {
     case "joined":
       return data.kind === "screen" ? "Um telão foi conectado" : `${data.name} entrou na sala`;
+    case "add_manual":
+      return `Cadastro de ${data.name} feito pela moderação`;
+    case "edit_manual":
+      return `Cadastro de ${data.name} corrigido`;
     case "set_look":
       return `${person(data.memberId)} atualizou o mascote`;
     case "set_entries":

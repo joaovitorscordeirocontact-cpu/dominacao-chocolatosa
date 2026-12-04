@@ -101,6 +101,9 @@ after(async () => {
 
 test("sem sessão nada é executado; tabelas e schema privado não são expostos", async () => {
   const visitor = { client: newClient() };
+  await assert.rejects(call(visitor, "dc_manual_spies", { p_room: randomUUID() }), /permission denied/);
+  await assert.rejects(call(visitor, "dc_spy_for", { p_room: randomUUID(), p_team: randomUUID(), p_number: 1 }),
+    /permission denied/);
   await assert.rejects(call(visitor, "dc_create_room", { p_command_id: randomUUID() }), /permission denied/);
   await assert.rejects(call(visitor, "dc_snapshot", { p_code: "ABCDEF" }), /permission denied/);
   await assert.rejects(call(visitor, "dc_delete_room", { p_room: randomUUID() }), /permission denied/);
@@ -417,4 +420,65 @@ test("apagar sala: só o criador, em qualquer estado, sem tocar nas outras", { t
   const twice = await Promise.all([remove(game.mod, lobby.roomId), remove(game.mod, lobby.roomId)]);
   assert.deepEqual(twice.map((r) => r.repeated).sort(), [false, true]);
   assert.deepEqual(await owned(), []);
+});
+
+test("participantes sem aparelho: cadastro, sorteio, decisões pela moderação e sigilo", { timeout: 300_000 }, async () => {
+  const room = await call(game.mod, "dc_create_room", { p_command_id: randomUUID() });
+  created.rooms.push(room.roomId);
+  const phone = game.players[0];
+  assert.equal((await call(phone, "dc_join_room",
+    { p_code: room.code, p_as: "player", p_name: "Com celular", p_look: {} })).ok, true);
+  const run = (who, type, args = {}, commandId = randomUUID()) =>
+    call(who, "dc_command", { p_room: room.roomId, p_command_id: commandId, p_type: type, p_args: args });
+  const state = (who = game.mod) => call(who, "dc_snapshot", { p_code: room.code });
+  const phoneId = (await state(phone)).me.memberId;
+  const live = await listen(phone, `dominacao:${room.roomId}`);
+  assert.equal(live.status, "SUBSCRIBED", live.errors.join(" | "));
+
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const usersBefore = created.users.length;
+  for (const memberId of ids) {
+    const args = { memberId, name: "Mesmo Nome", look: { color: "azul" } };
+    const [a, b] = await Promise.all([run(game.mod, "add_manual", args), run(game.mod, "add_manual", args)]);
+    assert.ok(a.ok && b.ok);
+  }
+  await waitFor(() => live.received.length >= 3, "aviso dos cadastros no celular");
+  let members = (await state(phone)).members.filter((m) => m.kind === "player");
+  assert.deepEqual(members.map((m) => m.manual), [false, true, true, true]);
+  assert.equal(created.users.length, usersBefore, "nenhum usuário criado");
+  await refused(run(phone, "add_manual", { memberId: randomUUID(), name: "x" }), "moderator_only");
+  await refused(run(game.outsider, "add_manual", { memberId: randomUUID(), name: "x" }), "not_member");
+
+  await run(game.mod, "form_teams", { captainIds: [phoneId, ids[0]] });
+  members = (await state()).members;
+  const teamOf = (id) => members.find((m) => m.id === id).teamId;
+  const [device, manual] = [teamOf(phoneId), teamOf(ids[0])];
+  const factory = { model: "castelo", background: "festa-uva", ready: true };
+  await refused(run(game.mod, "set_factory", { ...factory, name: "x", teamId: device }), "captain_has_device");
+  await run(phone, "set_factory", { ...factory, name: "Com", teamId: manual });
+  assert.equal((await state()).teams.find((t) => t.id === manual).name, "", "participante não age por outra equipe");
+  await run(game.mod, "set_factory", { ...factory, name: "Sem", teamId: manual });
+  await run(game.mod, "set_economy", { total: 600, initialPerTeam: 20 });
+  await run(game.mod, "start_match");
+  await run(phone, "select_representative", { memberId: phoneId });
+  await run(game.mod, "select_representative", { teamId: manual, memberId: ids[0] });
+  await run(game.mod, "start_battle");
+  const order = [manual, device];
+  await run(game.mod, "record_battle", { ranking: order, playOrder: order });
+  await run(game.mod, "register_combo", { teamId: manual, power: "blue" });
+  const spyArgs = { p_room: room.roomId, p_team: manual, p_number: 11 };
+  await refused(call(phone, "dc_spy_for", spyArgs), "moderator_only");
+  await refused(call(game.outsider, "dc_spy_for", spyArgs), "not_member");
+  const seen = await call(game.mod, "dc_spy_for", spyArgs);
+  assert.equal((await call(game.mod, "dc_manual_spies", { p_room: room.roomId }))[0].number, seen.number);
+  await refused(call(phone, "dc_manual_spies", { p_room: room.roomId }), "moderator_only");
+  assert.ok((await state(phone)).cases.every((c) => c.kind === null && c.amount === null));
+  assert.ok(live.received.every((p) => Object.keys(p).filter((k) => k !== "id").join() === "revision"));
+  await run(game.mod, "close_preparation");
+  await run(game.mod, "pick_case", { teamId: manual, number: 11 });
+  await run(phone, "pick_case", { number: 12 });
+  const battles = (await state()).members.filter((m) => m.battles > 0).map((m) => [m.id, m.battles]).sort();
+  assert.deepEqual(battles, [[ids[0], 1], [phoneId, 1]].sort());
+  await phone.client.removeChannel(live.channel);
+  assert.deepEqual(await remove(game.mod, room.roomId), { ok: true, repeated: false });
 });

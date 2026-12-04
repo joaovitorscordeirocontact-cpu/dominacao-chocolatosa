@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { GameError, toGameError } from "../src/lib/room/errors.ts";
 import { planEconomy } from "../src/lib/room/economy.ts";
 import { cleanCode, roomPath } from "../src/lib/room/links.ts";
-import { boardCases, caseValue, standings, teamOnTurn } from "../src/lib/room/model.ts";
+import { boardCases, caseValue, eventText, smallestTeams, standings, teamOnTurn } from "../src/lib/room/model.ts";
 import type { Snapshot } from "../src/lib/room/types.ts";
 
 test("classificação com empate divide a posição", () => {
@@ -39,6 +39,18 @@ test("economia: reserva de 32 e verba mínima", () => {
   assert.deepEqual([planEconomy(134, 10, 4).ok, planEconomy(133, 10, 4).ok], [true, false]);
   const plan = planEconomy(100, 20, 3);
   assert.deepEqual([plan.initialTotal, plan.bonusReserve, plan.gainBudget, plan.minTotal, plan.maxInitialPerTeam], [60, 32, 8, 154, 2]);
+});
+
+test("quem entra depois do sorteio só pode ir para as menores equipes", () => {
+  const teams = [{ id: "a", members: [1, 2, 3] }, { id: "b", members: [1, 2] }, { id: "c", members: [1, 2] }];
+  assert.deepEqual(smallestTeams(teams).map((t) => t.id), ["b", "c"]);
+});
+
+test("histórico do cadastro manual não depende de quem foi removido", () => {
+  const snapshot = { teams: [], members: [] } as unknown as Snapshot;
+  const entry = (type: string) => ({ id: 1, revision: 1, round: 0, type, data: { name: "Gil" }, at: "" });
+  assert.equal(eventText(entry("add_manual"), snapshot), "Cadastro de Gil feito pela moderação");
+  assert.equal(eventText(entry("edit_manual"), snapshot), "Cadastro de Gil corrigido");
 });
 
 test("valores das maletas", () => {

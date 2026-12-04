@@ -3,7 +3,15 @@
 import { getSupabase } from "../supabase/client";
 import type { MascotLook } from "../types";
 import { toGameError } from "./errors";
-import type { MemberKind, RoomGone, RoomStatus, SnapshotResult, SpyRecord, SpyResult } from "./types";
+import type {
+  ManualSpyRecord,
+  MemberKind,
+  RoomGone,
+  RoomStatus,
+  SnapshotResult,
+  SpyRecord,
+  SpyResult,
+} from "./types";
 
 const RETRY_DELAYS = [700, 1800];
 
@@ -53,6 +61,10 @@ export const api = {
   snapshot: (code: string) => rpc<SnapshotResult>("dc_snapshot", { p_code: code }),
   spy: (roomId: string, caseNumber: number) => rpc<SpyResult>("dc_spy", { p_room: roomId, p_number: caseNumber }),
   mySpies: (roomId: string) => rpc<SpyRecord[]>("dc_my_spies", { p_room: roomId }),
+  /** Moderador, em nome de uma liderança sem aparelho. */
+  spyFor: (roomId: string, teamId: string, caseNumber: number) =>
+    rpc<SpyResult>("dc_spy_for", { p_room: roomId, p_team: teamId, p_number: caseNumber }),
+  manualSpies: (roomId: string) => rpc<ManualSpyRecord[]>("dc_manual_spies", { p_room: roomId }),
   myRooms: () => rpc<MyRoom[]>("dc_my_rooms", {}),
   ownedRooms: () => rpc<OwnedRoom[]>("dc_owned_rooms", {}),
   deleteRoom: (roomId: string) => rpc<{ ok: true; repeated: boolean }>("dc_delete_room", { p_room: roomId }),

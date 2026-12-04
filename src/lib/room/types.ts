@@ -42,6 +42,8 @@ export type Member = {
   teamId: string | null;
   isCaptain: boolean;
   battles: number;
+  /** Cadastrada pela moderação: sem aparelho vinculado. */
+  manual: boolean;
 };
 
 export type Team = {
@@ -129,3 +131,4 @@ export type RoomGone = { gone: boolean; wasMember: boolean };
 
 export type SpyResult = { number: number; kind: CaseKind; amount: number };
 export type SpyRecord = SpyResult & { round: number };
+export type ManualSpyRecord = SpyRecord & { teamId: string };

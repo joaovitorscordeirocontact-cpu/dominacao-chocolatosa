@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar } from "@/components/mascot/Avatar";
+import { CaptainFactory } from "@/components/player/FactoryStage";
+import { SpyPanel } from "@/components/player/SpyPanel";
 import { DeleteRoomDialog } from "@/components/room/DeleteRoomDialog";
 import { CommandFeedback, ConnectionBadge, ConnectionWarning } from "@/components/room/Feedback";
 import { FinalStandings, Scoreboard } from "@/components/room/Scoreboard";
@@ -13,8 +15,10 @@ import { teamColor } from "@/lib/catalog";
 import {
   chocolates,
   eventText,
+  inPlayOrder,
   memberName,
   signed,
+  smallestTeams,
   STAGE_LABELS,
   stageLabel,
   teamViews,
@@ -26,6 +30,7 @@ import { useCommand, type Commands } from "@/lib/room/useCommand";
 import type { Room } from "@/lib/room/useRoom";
 import { InvitePanel } from "./InvitePanel";
 import { FactoriesStage, LobbyStage } from "./LobbyStages";
+import { ManualPersonForm } from "./ManualPersonForm";
 import { RoundStage } from "./RoundStages";
 
 type Props = { snapshot: Snapshot; commands: Commands };
@@ -57,12 +62,17 @@ function Panel({ title, open, children }: { title: string; open?: boolean; child
   );
 }
 
-/** Controles de uma pessoa: colocar numa equipe, tornar capitã ou remover. */
-function PersonRow({ member, snapshot, commands, teams }: Props & { member: Member; teams: TeamView[] }) {
+/** Controles de uma pessoa: colocar numa equipe, tornar capitã, corrigir ou remover. */
+function PersonRow({
+  member,
+  snapshot,
+  commands,
+  teams,
+  onEdit,
+}: Props & { member: Member; teams: TeamView[]; onEdit: () => void }) {
   const team = teams.find((item) => item.id === member.teamId);
   const busy = commands.pending !== null;
   const status = snapshot.room.status;
-  const smallest = Math.min(...teams.map((item) => item.members.length));
   const waiting = member.kind === "player" && !team && (status === "factories" || status === "playing");
   const [open, setOpen] = useState(false);
 
@@ -88,8 +98,9 @@ function PersonRow({ member, snapshot, commands, teams }: Props & { member: Memb
             </span>
           )}
           {waiting && <span className="text-xs font-black text-gold">Aguardando equipe</span>}
+          {member.manual && <span className="block text-xs text-cream/70">Sem aparelho</span>}
         </span>
-        {status !== "ended" && !waiting && (member.kind === "screen" || !team || !member.isCaptain) && (
+        {status !== "ended" && !waiting && (member.kind === "screen" || member.manual || !team || !member.isCaptain) && (
           <button
             type="button"
             className="btn btn-ghost min-h-11! shrink-0 px-3! py-1! text-xs"
@@ -102,8 +113,7 @@ function PersonRow({ member, snapshot, commands, teams }: Props & { member: Memb
       </div>
       {waiting && (
         <div className="mt-2 grid gap-2">
-          {teams
-            .filter((item) => item.members.length === smallest)
+          {smallestTeams(teams)
             .map((item) => (
               <button
                 key={item.id}
@@ -134,18 +144,29 @@ function PersonRow({ member, snapshot, commands, teams }: Props & { member: Memb
               disabled={busy}
               onConfirm={() => void commands.run("set_captain", { teamId: team.id, memberId: member.id })}
             >
-              Tornar capitão (se o aparelho do capitão falhar)
+              {member.manual ? "Tornar capitão" : "Tornar capitão (se o aparelho do capitão falhar)"}
             </ConfirmButton>
           )}
-          {!team && (
-            <ConfirmButton
-              className="btn btn-ghost min-h-11! w-full text-xs"
-              confirmLabel="Confirmar remoção"
-              disabled={busy}
-              onConfirm={() => void commands.run("remove_member", { memberId: member.id })}
-            >
-              Remover da sala
-            </ConfirmButton>
+          {member.manual && (
+            <button type="button" className="btn btn-ghost mt-2 min-h-11! w-full text-xs" onClick={onEdit}>
+              Corrigir nome e mascote
+            </button>
+          )}
+          {/* Em equipe, só um cadastro sem aparelho pode sair, e antes da partida. */}
+          {(!team || (member.manual && status === "factories")) && (
+            <div className="mt-2">
+              <ConfirmButton
+                className="btn btn-ghost min-h-11! w-full text-xs"
+                confirmLabel={`Confirmar remoção de ${memberName(member)}`}
+                disabled={busy}
+                onConfirm={() => void commands.run("remove_member", { memberId: member.id })}
+              >
+                {member.manual ? "Remover cadastro" : "Remover da sala"}
+              </ConfirmButton>
+              {team && member.isCaptain && (
+                <p className="mt-1 text-xs text-cream/75">A liderança passa a outra pessoa da equipe.</p>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -225,10 +246,43 @@ export function ModeratorView({ room }: { room: Room & { snapshot: Snapshot } })
   const teams = teamViews(snapshot);
   const people = snapshot.members.filter((member) => member.kind !== "moderator");
   const waiting = people.filter((m) => m.kind === "player" && !m.teamId && status !== "lobby");
+  /** Tela sobreposta: cadastro de alguém ou fábrica de equipe sem aparelho. */
+  const [open, setOpen] = useState<{ add: true } | { edit: string } | { factory: string } | null>(null);
+  const close = () => setOpen(null);
+  const editing = open && "edit" in open ? snapshot.members.find((m) => m.id === open.edit && m.manual) : undefined;
+  const factory = open && "factory" in open ? teams.find((team) => team.id === open.factory) : undefined;
+  // A tela some sozinha se deixar de fazer sentido (pessoa removida, etapa mudou).
+  const overlay =
+    status === "ended" || !open ? null : "add" in open ? (
+      <ManualPersonForm snapshot={snapshot} commands={commands} onClose={close} />
+    ) : editing ? (
+      <ManualPersonForm key={editing.id} snapshot={snapshot} commands={commands} member={editing} onClose={close} />
+    ) : factory && status === "factories" && factory.captain?.manual ? (
+      <main className="safe-x mx-auto w-full max-w-5xl pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <button type="button" className="btn btn-ghost min-h-11! px-4! py-1! text-sm" onClick={close}>
+          <span aria-hidden="true">←</span> Voltar
+        </button>
+        <h1 className="gold-text my-3 text-center text-2xl leading-tight">Fábrica de quem está sem aparelho</h1>
+        <CaptainFactory
+          key={factory.id}
+          proxy
+          roomId={snapshot.room.id}
+          team={factory}
+          commands={commands}
+          refresh={room.refresh}
+        />
+      </main>
+    ) : null;
 
   return (
-    <main className="safe-x mx-auto w-full max-w-7xl pt-[max(0.75rem,env(safe-area-inset-top))] pb-10">
-      <CommandFeedback commands={commands} />
+    <>
+    <CommandFeedback commands={commands} />
+    {overlay}
+    {/* Fica montada, para não perder o que já foi marcado (capitães, ordem…). */}
+    <main
+      hidden={overlay !== null}
+      className="safe-x mx-auto w-full max-w-7xl pt-[max(0.75rem,env(safe-area-inset-top))] pb-10"
+    >
       <header className="mb-4">
         <div className="flex items-center justify-between gap-2">
           <p className="rounded-full bg-espresso/85 px-3 py-1 text-xs font-extrabold tracking-widest">
@@ -255,9 +309,25 @@ export function ModeratorView({ room }: { room: Room & { snapshot: Snapshot } })
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div key={`${status}-${stage}`} className="screen-enter min-w-0">
-          {status === "lobby" && <LobbyStage snapshot={snapshot} commands={commands} />}
-          {status === "factories" && <FactoriesStage snapshot={snapshot} commands={commands} />}
+          {status === "lobby" && (
+            <LobbyStage snapshot={snapshot} commands={commands} onAdd={() => setOpen({ add: true })} />
+          )}
+          {status === "factories" && (
+            <FactoriesStage snapshot={snapshot} commands={commands} onFactory={(id) => setOpen({ factory: id })} />
+          )}
           {status === "playing" && <RoundStage snapshot={snapshot} commands={commands} />}
+          {status === "playing" &&
+            inPlayOrder(teams)
+              .filter((team) => team.captain?.manual)
+              .map((team) => (
+                <SpyPanel
+                  key={team.id}
+                  snapshot={snapshot}
+                  teams={teams}
+                  refresh={room.refresh}
+                  forTeam={team}
+                />
+              ))}
           {status === "ended" && (
             <section>
               <h2 className="mb-3 text-xl font-black">
@@ -283,9 +353,21 @@ export function ModeratorView({ room }: { room: Room & { snapshot: Snapshot } })
             title={`Pessoas (${people.filter((m) => m.kind === "player").length})`}
             open={waiting.length > 0}
           >
+            {status !== "ended" && (
+              <button type="button" className="btn btn-gold mb-2 w-full text-sm" onClick={() => setOpen({ add: true })}>
+                Adicionar participante
+              </button>
+            )}
             <ul className="grid gap-2">
               {people.map((member) => (
-                <PersonRow key={member.id} member={member} snapshot={snapshot} commands={commands} teams={teams} />
+                <PersonRow
+                  key={member.id}
+                  member={member}
+                  snapshot={snapshot}
+                  commands={commands}
+                  teams={teams}
+                  onEdit={() => setOpen({ edit: member.id })}
+                />
               ))}
               {people.length === 0 && <li className="text-sm">Ninguém entrou ainda.</li>}
             </ul>
@@ -311,5 +393,6 @@ export function ModeratorView({ room }: { room: Room & { snapshot: Snapshot } })
         </aside>
       </div>
     </main>
+    </>
   );
 }
